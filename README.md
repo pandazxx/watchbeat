@@ -9,3 +9,23 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 - Starts with a **Start** button.
 - When user clicked **Start** button, App starts to emit haptic feedback every second and **Start** button switch to **Stop** button.
 - The App keep beating until user clicked the **Stop** button or App gets killed. Wrist lowers / app backgrounds should not stop the beat.
+
+## Build & Run
+
+1. Open `Watchbeat.xcodeproj` in Xcode 16 or later.
+2. Select the **Watchbeat Watch App** scheme and an Apple Watch (Series 6+) destination or simulator.
+3. Set your signing team under **Signing & Capabilities** (the target uses Automatic signing and the HealthKit capability).
+4. Build & Run (⌘R).
+
+## How it stays beating in the background
+
+watchOS suspends a normal app when the wrist lowers or the app backgrounds. To
+keep emitting haptics, Watchbeat starts an `HKWorkoutSession` (HealthKit) while
+the metronome is running. An active workout session keeps the app in the
+runtime's foreground state, so the per-second timer and `WKInterfaceDevice`
+haptics keep firing until the user taps **Stop** or the app is killed.
+
+## Project layout
+
+- `Watchbeat Watch App/` — Swift sources (`WatchbeatApp`, `ContentView`, `MetronomeController`) and the asset catalog. Added to the target via an Xcode file-system-synchronized group.
+- `Config/` — `Info.plist` (declares the `workout-processing` background mode and HealthKit usage strings) and `Watchbeat.entitlements` (HealthKit entitlement).
