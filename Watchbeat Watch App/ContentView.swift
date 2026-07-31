@@ -25,6 +25,11 @@ private struct SetupView: View {
         NavigationStack {
             List {
                 Section("Intervals (seconds)") {
+                    if settings.intervals.isEmpty {
+                        Text("No intervals yet")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(Array(settings.intervals.enumerated()), id: \.offset) { pair in
                         HStack {
                             Text("\(pair.offset + 1).")
@@ -33,16 +38,35 @@ private struct SetupView: View {
                         }
                     }
                     .onDelete { settings.remove(at: $0) }
+                }
 
-                    Stepper(
-                        "Add \(newInterval)s",
-                        value: $newInterval,
-                        in: MetronomeSettings.minInterval...MetronomeSettings.maxInterval
-                    )
+                Section("Add interval") {
+                    HStack {
+                        Button {
+                            newInterval = max(MetronomeSettings.minInterval, newInterval - 1)
+                        } label: {
+                            Image(systemName: "minus")
+                        }
+                        .buttonStyle(.bordered)
+
+                        Text("\(newInterval)s")
+                            .font(.title3)
+                            .monospacedDigit()
+                            .frame(maxWidth: .infinity)
+
+                        Button {
+                            newInterval = min(MetronomeSettings.maxInterval, newInterval + 1)
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
                     Button {
                         settings.addInterval(newInterval)
                     } label: {
-                        Label("Add interval", systemImage: "plus")
+                        Label("Add", systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity)
                     }
                 }
 
