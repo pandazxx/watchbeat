@@ -22,6 +22,10 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
   system haptic (`.click` → `.start` → `.notification`). Default is **Strong**.
 - Beat timing is scheduled against absolute fire times, so it doesn't drift
   over a long session.
+- Every beat is logged (with a timestamp) via the unified logging system
+  (`os.Logger`, subsystem `com.watchbeat.app`, category `beat`). View them in
+  Xcode's console while running, or in Console.app by filtering on that
+  subsystem. Start/stop are logged too.
 
 ## Build & Run
 
