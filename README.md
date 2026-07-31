@@ -14,8 +14,10 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 
 1. Open `Watchbeat.xcodeproj` in Xcode 16 or later.
 2. Select the **Watchbeat Watch App** scheme and an Apple Watch (Series 6+) destination or simulator.
-3. Set your signing team under **Signing & Capabilities** (the target uses Automatic signing and the HealthKit capability).
+3. To run on a **physical watch**, set your signing team without committing it: copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and set `DEVELOPMENT_TEAM = <your team id>`. That file is git-ignored, so your Team ID never lands in the repo. The **Simulator** needs no team.
 4. Build & Run (⌘R).
+
+Signing is wired through `Config/Signing.xcconfig`, which optionally includes the git-ignored `Config/Local.xcconfig`. Because the team comes from an xcconfig rather than the project file, picking it never rewrites `project.pbxproj` — so your Team ID stays out of git.
 
 ## How it stays beating in the background
 

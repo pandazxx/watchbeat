@@ -1,0 +1,7 @@
+// Copy this file to `Local.xcconfig` (same folder) and set your Apple Developer
+// Team ID below. `Local.xcconfig` is git-ignored, so your Team ID stays local
+// and is never committed or pushed to GitHub.
+//
+// Find your Team ID at https://developer.apple.com/account (Membership details),
+// or in Xcode: Settings → Accounts → select your team → the ID in parentheses.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID

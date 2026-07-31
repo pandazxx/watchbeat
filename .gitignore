@@ -6,5 +6,8 @@ xcuserdata/
 *.xcscmblueprint
 *.xccheckout
 
+# Local signing config — keeps your Apple Developer Team ID out of git
+Config/Local.xcconfig
+
 # macOS
 .DS_Store
