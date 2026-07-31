@@ -1,0 +1,11 @@
+// Committed, shared build settings for the Watchbeat Watch App target.
+//
+// Your personal signing team is NOT stored here. It lives in Local.xcconfig,
+// which is git-ignored, so your Team ID never ends up in the repo. The `?`
+// makes the include optional: the project still opens and builds for the
+// Simulator even when Local.xcconfig is absent (e.g. on a fresh clone or CI).
+//
+// Setup: copy Local.xcconfig.example to Local.xcconfig and fill in your team.
+#include? "Local.xcconfig"
+
+CODE_SIGN_STYLE = Automatic
