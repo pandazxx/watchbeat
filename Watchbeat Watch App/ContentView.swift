@@ -1,36 +1,109 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var store = SequenceStore()
     @StateObject private var metronome = MetronomeController()
-    @StateObject private var settings = MetronomeSettings()
+
+    /// The sequence being set up (a draft copy). Non-nil shows the setup view.
+    @State private var editing: BeatSequence?
+    /// The sequence currently running. Non-nil shows the metronome view.
+    @State private var running: BeatSequence?
 
     var body: some View {
-        if metronome.isRunning {
-            RunningView(metronome: metronome, settings: settings)
-        } else {
-            SetupView(metronome: metronome, settings: settings)
+        Group {
+            if let running {
+                RunningView(metronome: metronome, sequence: running)
+            } else if let draft = editing {
+                SetupView(
+                    draft: draft,
+                    onCancel: { editing = nil },
+                    onStart: { saved in
+                        store.save(saved)
+                        editing = nil
+                        running = saved
+                        metronome.start(items: saved.items, intensity: saved.intensity)
+                    }
+                )
+            } else {
+                SequenceListView(
+                    store: store,
+                    onAdd: { editing = BeatSequence() },
+                    onSelect: { editing = $0 }
+                )
+            }
+        }
+        // Stop (or a failed workout session) flips isRunning off — return to the
+        // list by clearing the running sequence.
+        .onChange(of: metronome.isRunning) { _, isRunning in
+            if !isRunning { running = nil }
         }
     }
 }
 
-/// Pre-start configuration: build the interval sequence, pick the intensity,
-/// and start.
-private struct SetupView: View {
-    @ObservedObject var metronome: MetronomeController
-    @ObservedObject var settings: MetronomeSettings
+/// The library of saved sequences — the app's home screen.
+private struct SequenceListView: View {
+    @ObservedObject var store: SequenceStore
+    let onAdd: () -> Void
+    let onSelect: (BeatSequence) -> Void
 
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Button(action: onAdd) {
+                        Label("Add sequence", systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+
+                Section("Sequences") {
+                    if store.sequences.isEmpty {
+                        Text("No sequences yet")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(store.sequences) { sequence in
+                        Button {
+                            onSelect(sequence)
+                        } label: {
+                            Text(sequence.summary)
+                                .font(.title3)
+                                .monospaced()
+                        }
+                    }
+                    .onDelete { store.delete(at: $0) }
+                }
+            }
+            .navigationTitle("Watchbeat")
+        }
+    }
+}
+
+/// Build or edit one sequence's items and intensity. Edits touch only a local
+/// draft: Cancel discards it, Start persists it and begins the metronome.
+private struct SetupView: View {
+    @State private var draft: BeatSequence
     @State private var newInterval = 3
+
+    let onCancel: () -> Void
+    let onStart: (BeatSequence) -> Void
+
+    init(draft: BeatSequence, onCancel: @escaping () -> Void, onStart: @escaping (BeatSequence) -> Void) {
+        _draft = State(initialValue: draft)
+        self.onCancel = onCancel
+        self.onStart = onStart
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 Section("Sequence") {
-                    if settings.items.isEmpty {
+                    if draft.items.isEmpty {
                         Text("No items yet")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(Array(settings.items.enumerated()), id: \.offset) { pair in
+                    ForEach(Array(draft.items.enumerated()), id: \.offset) { pair in
                         HStack {
                             Text("\(pair.offset + 1).")
                                 .foregroundStyle(.secondary)
@@ -41,13 +114,13 @@ private struct SetupView: View {
                             }
                         }
                     }
-                    .onDelete { settings.remove(at: $0) }
+                    .onDelete { draft.removeItems(at: $0) }
                 }
 
                 Section("Add interval") {
                     HStack {
                         Button {
-                            newInterval = max(MetronomeSettings.minInterval, newInterval - 1)
+                            newInterval = max(BeatSequence.minInterval, newInterval - 1)
                         } label: {
                             Image(systemName: "minus")
                         }
@@ -59,7 +132,7 @@ private struct SetupView: View {
                             .frame(maxWidth: .infinity)
 
                         Button {
-                            newInterval = min(MetronomeSettings.maxInterval, newInterval + 1)
+                            newInterval = min(BeatSequence.maxInterval, newInterval + 1)
                         } label: {
                             Image(systemName: "plus")
                         }
@@ -67,14 +140,14 @@ private struct SetupView: View {
                     }
 
                     Button {
-                        settings.addInterval(newInterval)
+                        draft.addInterval(newInterval)
                     } label: {
                         Label("Add", systemImage: "plus.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
 
                     Button {
-                        settings.addPause()
+                        draft.addPause()
                     } label: {
                         Label("Add pause", systemImage: "pause.circle.fill")
                             .frame(maxWidth: .infinity)
@@ -82,7 +155,7 @@ private struct SetupView: View {
                 }
 
                 Section("Intensity") {
-                    Picker("Intensity", selection: $settings.intensity) {
+                    Picker("Intensity", selection: $draft.intensity) {
                         ForEach(BeatIntensity.allCases) { level in
                             Text(level.rawValue).tag(level)
                         }
@@ -91,28 +164,34 @@ private struct SetupView: View {
 
                 Section {
                     Button {
-                        metronome.start(items: settings.items, intensity: settings.intensity)
+                        onStart(draft)
                     } label: {
                         Label("Start", systemImage: "play.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .tint(.green)
-                    .disabled(!settings.hasBeat)
+                    .disabled(!draft.hasBeat)
+
+                    Button(role: .cancel, action: onCancel) {
+                        Label("Cancel", systemImage: "xmark")
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
-            .navigationTitle("Watchbeat")
+            .navigationTitle("Sequence")
         }
     }
 }
 
-/// While the metronome is running: show the sequence and a Stop button.
+/// While the metronome is running: show the sequence, the countdown (or a
+/// Resume button while paused), and a Stop button.
 private struct RunningView: View {
     @ObservedObject var metronome: MetronomeController
-    @ObservedObject var settings: MetronomeSettings
+    let sequence: BeatSequence
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(settings.items.map(\.label).joined(separator: " → "))
+            Text(sequence.items.map(\.label).joined(separator: " → "))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
