@@ -10,6 +10,23 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 - When user clicked **Start** button, App starts to emit haptic feedback every second and **Start** button switch to **Stop** button.
 - The App keep beating until user clicked the **Stop** button or App gets killed. Wrist lowers / app backgrounds should not stop the beat.
 
+## Configurable intervals & intensity
+
+- Before starting, build a **sequence of intervals** (whole seconds). The app
+  beats after each interval in turn, then repeats the sequence. For example
+  `3s, 2s, 10s` beats at +3s, +5s, +15s, +18s, … until you tap **Stop**.
+- Add intervals with the stepper, swipe to delete. The sequence is saved
+  between launches.
+- Pick a **beat intensity** — Light / Medium / Strong. watchOS has no
+  continuous strength control, so each level maps to a progressively stronger
+  system haptic (`.click` → `.start` → `.notification`). Default is **Strong**.
+- Beat timing is scheduled against absolute fire times, so it doesn't drift
+  over a long session.
+- Every beat is logged (with a timestamp) via the unified logging system
+  (`os.Logger`, subsystem `com.watchbeat.app`, category `beat`). View them in
+  Xcode's console while running, or in Console.app by filtering on that
+  subsystem. Start/stop are logged too.
+
 ## Build & Run
 
 1. Open `Watchbeat.xcodeproj` in Xcode 16 or later.
@@ -29,5 +46,5 @@ haptics keep firing until the user taps **Stop** or the app is killed.
 
 ## Project layout
 
-- `Watchbeat Watch App/` — Swift sources (`WatchbeatApp`, `ContentView`, `MetronomeController`) and the asset catalog. Added to the target via an Xcode file-system-synchronized group.
+- `Watchbeat Watch App/` — Swift sources (`WatchbeatApp`, `ContentView`, `MetronomeController`, `MetronomeSettings`, `BeatIntensity`) and the asset catalog. Added to the target via an Xcode file-system-synchronized group.
 - `Config/` — `Info.plist` (declares the `workout-processing` background mode and HealthKit usage strings) and `Watchbeat.entitlements` (HealthKit entitlement).

@@ -1,13 +1,16 @@
 import Foundation
 import HealthKit
+import os
 import WatchKit
 
 /// Drives the silent metronome.
 ///
-/// A haptic is played once every second. To keep beating while the wrist is
-/// lowered or the app is backgrounded, an `HKWorkoutSession` is held for the
-/// duration of the run — watchOS keeps a workout app running in the foreground
-/// runtime state, which keeps both the timer and the haptics alive.
+/// Beats follow a repeating sequence of intervals: the app waits each interval
+/// in turn, plays a haptic when it elapses, then loops back to the first. To
+/// keep beating while the wrist is lowered or the app is backgrounded, an
+/// `HKWorkoutSession` is held for the duration of the run — watchOS keeps a
+/// workout app in the foreground runtime state, which keeps the scheduled
+/// timers and the haptics alive.
 final class MetronomeController: NSObject, ObservableObject {
     @Published private(set) var isRunning = false
 
@@ -17,8 +20,34 @@ final class MetronomeController: NSObject, ObservableObject {
 
     private let device = WKInterfaceDevice.current()
 
-    func start() {
+    private let log = Logger(subsystem: "com.watchbeat.app", category: "beat")
+    private static let timestampFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    // Active beat schedule.
+    private var intervals: [TimeInterval] = []
+    private var intensity: BeatIntensity = .strong
+    private var index = 0
+    private var beatCount = 0
+    private var nextBeat = Date()
+
+    func start(intervals seconds: [Int], intensity: BeatIntensity) {
         guard !isRunning else { return }
+
+        let intervals = seconds
+            .map { TimeInterval(max(MetronomeSettings.minInterval, $0)) }
+        guard !intervals.isEmpty else { return }
+
+        self.intervals = intervals
+        self.intensity = intensity
+        self.index = 0
+        self.beatCount = 0
+
+        let sequence = intervals.map { "\(Int($0))s" }.joined(separator: ", ")
+        log.info("Metronome starting — sequence [\(sequence, privacy: .public)], intensity \(intensity.rawValue, privacy: .public)")
 
         let typesToShare: Set = [HKObjectType.workoutType()]
         healthStore.requestAuthorization(toShare: typesToShare, read: []) { [weak self] _, _ in
@@ -38,6 +67,8 @@ final class MetronomeController: NSObject, ObservableObject {
         session = nil
 
         isRunning = false
+
+        log.info("Metronome stopped after \(self.beatCount, privacy: .public) beat(s)")
     }
 
     private func beginSession() {
@@ -53,22 +84,33 @@ final class MetronomeController: NSObject, ObservableObject {
             session.startActivity(with: Date())
         }
 
-        startTicking()
         isRunning = true
+        nextBeat = Date()
+        scheduleNextBeat()
     }
 
-    private func startTicking() {
-        playHaptic()
+    /// Schedules the next beat at an absolute time (relative to the previous
+    /// scheduled beat, not "now"), so timing never drifts across many beats.
+    private func scheduleNextBeat() {
+        nextBeat = nextBeat.addingTimeInterval(intervals[index])
 
-        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
-            self?.playHaptic()
+        let timer = Timer(fire: nextBeat, interval: 0, repeats: false) { [weak self] _ in
+            self?.fireBeat()
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
-    private func playHaptic() {
-        device.play(.click)
+    private func fireBeat() {
+        device.play(intensity.hapticType)
+
+        beatCount += 1
+        let interval = intervals[index]
+        let timestamp = Self.timestampFormatter.string(from: Date())
+        log.info("Beat #\(self.beatCount, privacy: .public) at \(timestamp, privacy: .public) (after \(Int(interval), privacy: .public)s)")
+
+        index = (index + 1) % intervals.count
+        scheduleNextBeat()
     }
 }
 
