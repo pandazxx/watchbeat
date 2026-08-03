@@ -14,6 +14,15 @@ import WatchKit
 final class MetronomeController: NSObject, ObservableObject {
     @Published private(set) var isRunning = false
 
+    /// Absolute fire time of the upcoming beat. Drives the running view's
+    /// countdown; republished on every beat so the countdown restarts for each
+    /// segment.
+    @Published private(set) var nextBeatDate = Date()
+    /// The interval (seconds) currently counting down.
+    @Published private(set) var currentInterval: TimeInterval = 0
+    /// The interval (seconds) that follows the current one.
+    @Published private(set) var nextInterval: TimeInterval = 0
+
     private let healthStore = HKHealthStore()
     private var session: HKWorkoutSession?
     private var timer: Timer?
@@ -93,6 +102,10 @@ final class MetronomeController: NSObject, ObservableObject {
     /// scheduled beat, not "now"), so timing never drifts across many beats.
     private func scheduleNextBeat() {
         nextBeat = nextBeat.addingTimeInterval(intervals[index])
+
+        nextBeatDate = nextBeat
+        currentInterval = intervals[index]
+        nextInterval = intervals[(index + 1) % intervals.count]
 
         let timer = Timer(fire: nextBeat, interval: 0, repeats: false) { [weak self] _ in
             self?.fireBeat()

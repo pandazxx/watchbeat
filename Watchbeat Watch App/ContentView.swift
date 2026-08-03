@@ -100,11 +100,27 @@ private struct RunningView: View {
     @ObservedObject var settings: MetronomeSettings
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             Text(settings.intervals.map { "\($0)s" }.joined(separator: " → "))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+
+            Spacer(minLength: 0)
+
+            // Time remaining in the current interval. SwiftUI ticks this label
+            // itself against the absolute fire time, so it needs no timer here
+            // and restarts each time `nextBeatDate` republishes on a beat.
+            Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
+                .font(.system(size: 44, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .multilineTextAlignment(.center)
+
+            Text("next: \(Int(metronome.nextInterval))s")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 0)
 
             Button {
                 metronome.stop()
