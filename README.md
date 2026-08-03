@@ -17,6 +17,11 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
   `3s, 2s, 10s` beats at +3s, +5s, +15s, +18s, … until you tap **Stop**.
 - Add intervals with the stepper, swipe to delete. The sequence is saved
   between launches.
+- Drop a **Pause** into the sequence to make the metronome stop and wait. When
+  a pause is reached the countdown box shows a **Resume** button; tapping it
+  continues to the next item. For example `3s → Pause → 10s → Pause` beats after
+  3s, waits for Resume, beats 10s later, waits for Resume, then the cycle
+  restarts.
 - Pick a **beat intensity** — Light / Medium / Strong. watchOS has no
   continuous strength control, so each level maps to a progressively stronger
   system haptic (`.click` → `.start` → `.notification`). Default is **Strong**.
