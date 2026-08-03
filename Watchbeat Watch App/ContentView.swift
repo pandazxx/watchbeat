@@ -24,17 +24,21 @@ private struct SetupView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Intervals (seconds)") {
-                    if settings.intervals.isEmpty {
-                        Text("No intervals yet")
+                Section("Sequence") {
+                    if settings.items.isEmpty {
+                        Text("No items yet")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(Array(settings.intervals.enumerated()), id: \.offset) { pair in
+                    ForEach(Array(settings.items.enumerated()), id: \.offset) { pair in
                         HStack {
                             Text("\(pair.offset + 1).")
                                 .foregroundStyle(.secondary)
-                            Text("\(pair.element)s")
+                            Text(pair.element.label)
+                            if pair.element.seconds == nil {
+                                Image(systemName: "pause.circle")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .onDelete { settings.remove(at: $0) }
@@ -68,6 +72,13 @@ private struct SetupView: View {
                         Label("Add", systemImage: "plus.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
+
+                    Button {
+                        settings.addPause()
+                    } label: {
+                        Label("Add pause", systemImage: "pause.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
                 }
 
                 Section("Intensity") {
@@ -80,13 +91,13 @@ private struct SetupView: View {
 
                 Section {
                     Button {
-                        metronome.start(intervals: settings.intervals, intensity: settings.intensity)
+                        metronome.start(items: settings.items, intensity: settings.intensity)
                     } label: {
                         Label("Start", systemImage: "play.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .tint(.green)
-                    .disabled(settings.intervals.isEmpty)
+                    .disabled(!settings.hasBeat)
                 }
             }
             .navigationTitle("Watchbeat")
@@ -101,24 +112,40 @@ private struct RunningView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(settings.intervals.map { "\($0)s" }.joined(separator: " → "))
+            Text(settings.items.map(\.label).joined(separator: " → "))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
             Spacer(minLength: 0)
 
-            // Time remaining in the current interval. SwiftUI ticks this label
-            // itself against the absolute fire time, so it needs no timer here
-            // and restarts each time `nextBeatDate` republishes on a beat.
-            Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
-                .font(.system(size: 44, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .multilineTextAlignment(.center)
+            // The countdown box: a Resume button while paused, otherwise the
+            // live countdown to the next beat.
+            if metronome.isPaused {
+                Button {
+                    metronome.resume()
+                } label: {
+                    Label("Resume", systemImage: "play.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(.green)
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+            } else {
+                // SwiftUI ticks this label itself against the absolute fire
+                // time, so it needs no timer here and restarts each time
+                // `nextBeatDate` republishes on a beat.
+                Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
+                    .font(.system(size: 44, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.center)
+            }
 
-            Text("next: \(Int(metronome.nextInterval))s")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if let upcoming = metronome.upcoming {
+                Text("next: \(upcoming.label)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Spacer(minLength: 0)
 

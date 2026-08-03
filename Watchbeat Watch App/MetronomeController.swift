@@ -5,14 +5,19 @@ import WatchKit
 
 /// Drives the silent metronome.
 ///
-/// Beats follow a repeating sequence of intervals: the app waits each interval
-/// in turn, plays a haptic when it elapses, then loops back to the first. To
-/// keep beating while the wrist is lowered or the app is backgrounded, an
-/// `HKWorkoutSession` is held for the duration of the run — watchOS keeps a
-/// workout app in the foreground runtime state, which keeps the scheduled
-/// timers and the haptics alive.
+/// Beats follow a repeating sequence of items: for a `.beat` the app waits its
+/// interval, plays a haptic, then moves on; for a `.pause` it stops and waits
+/// for the user to tap **Resume** before continuing. After the last item it
+/// loops back to the first. To keep beating while the wrist is lowered or the
+/// app is backgrounded, an `HKWorkoutSession` is held for the duration of the
+/// run — watchOS keeps a workout app in the foreground runtime state, which
+/// keeps the scheduled timers and the haptics alive.
 final class MetronomeController: NSObject, ObservableObject {
     @Published private(set) var isRunning = false
+
+    /// Whether the sequence is currently stopped at a `.pause`, waiting for the
+    /// user to tap Resume.
+    @Published private(set) var isPaused = false
 
     /// Absolute fire time of the upcoming beat. Drives the running view's
     /// countdown; republished on every beat so the countdown restarts for each
@@ -20,8 +25,9 @@ final class MetronomeController: NSObject, ObservableObject {
     @Published private(set) var nextBeatDate = Date()
     /// The interval (seconds) currently counting down.
     @Published private(set) var currentInterval: TimeInterval = 0
-    /// The interval (seconds) that follows the current one.
-    @Published private(set) var nextInterval: TimeInterval = 0
+    /// The item the next beat / Resume leads to, for the running view's
+    /// "next: …" label.
+    @Published private(set) var upcoming: SequenceItem?
 
     private let healthStore = HKHealthStore()
     private var session: HKWorkoutSession?
@@ -37,25 +43,22 @@ final class MetronomeController: NSObject, ObservableObject {
     }()
 
     // Active beat schedule.
-    private var intervals: [TimeInterval] = []
+    private var items: [SequenceItem] = []
     private var intensity: BeatIntensity = .strong
     private var index = 0
     private var beatCount = 0
     private var nextBeat = Date()
 
-    func start(intervals seconds: [Int], intensity: BeatIntensity) {
+    func start(items: [SequenceItem], intensity: BeatIntensity) {
         guard !isRunning else { return }
+        guard items.contains(where: { $0.seconds != nil }) else { return }
 
-        let intervals = seconds
-            .map { TimeInterval(max(MetronomeSettings.minInterval, $0)) }
-        guard !intervals.isEmpty else { return }
-
-        self.intervals = intervals
+        self.items = items
         self.intensity = intensity
         self.index = 0
         self.beatCount = 0
 
-        let sequence = intervals.map { "\(Int($0))s" }.joined(separator: ", ")
+        let sequence = items.map(\.label).joined(separator: ", ")
         log.info("Metronome starting — sequence [\(sequence, privacy: .public)], intensity \(intensity.rawValue, privacy: .public)")
 
         let typesToShare: Set = [HKObjectType.workoutType()]
@@ -76,8 +79,23 @@ final class MetronomeController: NSObject, ObservableObject {
         session = nil
 
         isRunning = false
+        isPaused = false
 
         log.info("Metronome stopped after \(self.beatCount, privacy: .public) beat(s)")
+    }
+
+    /// Continue past the pause the sequence is currently stopped at.
+    func resume() {
+        guard isRunning, isPaused else { return }
+
+        index = (index + 1) % items.count
+        // Real time passed while paused, so restart the drift-free schedule
+        // from now rather than the stale absolute fire time.
+        nextBeat = Date()
+        isPaused = false
+
+        log.info("Metronome resumed")
+        arm()
     }
 
     private func beginSession() {
@@ -95,17 +113,35 @@ final class MetronomeController: NSObject, ObservableObject {
 
         isRunning = true
         nextBeat = Date()
-        scheduleNextBeat()
+        arm()
     }
 
-    /// Schedules the next beat at an absolute time (relative to the previous
-    /// scheduled beat, not "now"), so timing never drifts across many beats.
-    private func scheduleNextBeat() {
-        nextBeat = nextBeat.addingTimeInterval(intervals[index])
+    /// Arms the item at `index`: schedules a beat for a `.beat`, or enters the
+    /// paused state for a `.pause`.
+    private func arm() {
+        upcoming = items[(index + 1) % items.count]
+
+        switch items[index] {
+        case .pause:
+            timer?.invalidate()
+            timer = nil
+            isPaused = true
+            currentInterval = 0
+            log.info("Metronome paused — waiting for resume")
+
+        case .beat(let seconds):
+            isPaused = false
+            scheduleBeat(after: TimeInterval(seconds))
+        }
+    }
+
+    /// Schedules a beat at an absolute time (relative to the previous scheduled
+    /// beat, not "now"), so timing never drifts across a run.
+    private func scheduleBeat(after interval: TimeInterval) {
+        nextBeat = nextBeat.addingTimeInterval(interval)
 
         nextBeatDate = nextBeat
-        currentInterval = intervals[index]
-        nextInterval = intervals[(index + 1) % intervals.count]
+        currentInterval = interval
 
         let timer = Timer(fire: nextBeat, interval: 0, repeats: false) { [weak self] _ in
             self?.fireBeat()
@@ -118,12 +154,12 @@ final class MetronomeController: NSObject, ObservableObject {
         device.play(intensity.hapticType)
 
         beatCount += 1
-        let interval = intervals[index]
+        let interval = currentInterval
         let timestamp = Self.timestampFormatter.string(from: Date())
         log.info("Beat #\(self.beatCount, privacy: .public) at \(timestamp, privacy: .public) (after \(Int(interval), privacy: .public)s)")
 
-        index = (index + 1) % intervals.count
-        scheduleNextBeat()
+        index = (index + 1) % items.count
+        arm()
     }
 }
 

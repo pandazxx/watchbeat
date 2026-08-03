@@ -2,11 +2,12 @@ import Foundation
 
 /// User-configurable metronome settings, persisted across launches.
 final class MetronomeSettings: ObservableObject {
-    /// Ordered beat intervals in whole seconds. The metronome waits each
-    /// interval in turn, beating after it elapses, then repeats the sequence
-    /// from the start. e.g. `[3, 2, 10]` beats at +3s, +5s, +15s, +18s, …
-    @Published var intervals: [Int] {
-        didSet { UserDefaults.standard.set(intervals, forKey: Keys.intervals) }
+    /// Ordered sequence of beats and pauses. The metronome processes each item
+    /// in turn — counting down and beating for a `.beat`, waiting for Resume on
+    /// a `.pause` — then repeats from the start. e.g. `[.beat(3), .pause,
+    /// .beat(10)]` beats at +3s, waits for Resume, beats +10s later, then loops.
+    @Published var items: [SequenceItem] {
+        didSet { persist() }
     }
 
     /// How strong each beat feels.
@@ -14,8 +15,13 @@ final class MetronomeSettings: ObservableObject {
         didSet { UserDefaults.standard.set(intensity.rawValue, forKey: Keys.intensity) }
     }
 
+    private let defaults: UserDefaults
+
     private enum Keys {
-        static let intervals = "intervals"
+        /// JSON-encoded `[SequenceItem]`.
+        static let sequence = "sequence"
+        /// Legacy `[Int]` seconds, migrated to `.beat` items on first launch.
+        static let legacyIntervals = "intervals"
         static let intensity = "intensity"
     }
 
@@ -25,10 +31,17 @@ final class MetronomeSettings: ObservableObject {
     static let maxInterval = 600
 
     init(defaults: UserDefaults = .standard) {
-        if let saved = defaults.array(forKey: Keys.intervals) as? [Int], !saved.isEmpty {
-            intervals = saved
+        self.defaults = defaults
+
+        if let data = defaults.data(forKey: Keys.sequence),
+           let saved = try? JSONDecoder().decode([SequenceItem].self, from: data),
+           !saved.isEmpty {
+            items = saved
+        } else if let legacy = defaults.array(forKey: Keys.legacyIntervals) as? [Int], !legacy.isEmpty {
+            // Migrate a pre-Pause sequence: every stored interval was a beat.
+            items = legacy.map { .beat(seconds: $0) }
         } else {
-            intervals = [1]
+            items = [.beat(seconds: 1)]
         }
 
         if let raw = defaults.string(forKey: Keys.intensity),
@@ -39,12 +52,28 @@ final class MetronomeSettings: ObservableObject {
         }
     }
 
+    /// Whether the sequence has at least one beat. A pauses-only sequence has
+    /// nothing to count down, so Start is disabled until this is true.
+    var hasBeat: Bool {
+        items.contains { $0.seconds != nil }
+    }
+
     func addInterval(_ seconds: Int) {
-        intervals.append(seconds.clamped(to: Self.minInterval...Self.maxInterval))
+        items.append(.beat(seconds: seconds.clamped(to: Self.minInterval...Self.maxInterval)))
+    }
+
+    func addPause() {
+        items.append(.pause)
     }
 
     func remove(at offsets: IndexSet) {
-        intervals.remove(atOffsets: offsets)
+        items.remove(atOffsets: offsets)
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(items) {
+            defaults.set(data, forKey: Keys.sequence)
+        }
     }
 }
 
