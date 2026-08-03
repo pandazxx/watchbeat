@@ -36,7 +36,7 @@ final class MetronomeSettings: ObservableObject {
         if let data = defaults.data(forKey: Keys.sequence),
            let saved = try? JSONDecoder().decode([SequenceItem].self, from: data),
            !saved.isEmpty {
-            items = saved
+            items = Self.collapsingPauses(saved)
         } else if let legacy = defaults.array(forKey: Keys.legacyIntervals) as? [Int], !legacy.isEmpty {
             // Migrate a pre-Pause sequence: every stored interval was a beat.
             items = legacy.map { .beat(seconds: $0) }
@@ -63,16 +63,30 @@ final class MetronomeSettings: ObservableObject {
     }
 
     func addPause() {
+        // A pause right after another pause is redundant — collapse them.
+        guard items.last != .pause else { return }
         items.append(.pause)
     }
 
     func remove(at offsets: IndexSet) {
-        items.remove(atOffsets: offsets)
+        var updated = items
+        updated.remove(atOffsets: offsets)
+        // Deleting a beat between two pauses would leave them adjacent.
+        items = Self.collapsingPauses(updated)
     }
 
     private func persist() {
         if let data = try? JSONEncoder().encode(items) {
             defaults.set(data, forKey: Keys.sequence)
+        }
+    }
+
+    /// Collapses runs of consecutive pauses down to a single pause, leaving
+    /// beats untouched.
+    private static func collapsingPauses(_ items: [SequenceItem]) -> [SequenceItem] {
+        items.reduce(into: []) { result, item in
+            if item == .pause, result.last == .pause { return }
+            result.append(item)
         }
     }
 }
