@@ -10,13 +10,22 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 - When user clicked **Start** button, App starts to emit haptic feedback every second and **Start** button switch to **Stop** button.
 - The App keep beating until user clicked the **Stop** button or App gets killed. Wrist lowers / app backgrounds should not stop the beat.
 
+## Saved sequences
+
+- The app opens on a **library of saved sequences**. Each row shows the sequence
+  compactly — interval seconds as numbers, pauses as `P`, joined by `-`. e.g.
+  `3s → Pause → 5s` reads as `3-P-5`. Tap a row to edit it; swipe left to delete.
+- Tap **Add sequence** to build a new one in the setup view. **Start** saves the
+  sequence and begins the metronome; **Cancel** discards your edits (a brand-new
+  sequence you cancel is never added). Tapping **Stop** while running returns to
+  the library.
+
 ## Configurable intervals & intensity
 
-- Before starting, build a **sequence of intervals** (whole seconds). The app
-  beats after each interval in turn, then repeats the sequence. For example
+- A sequence is an ordered list of **intervals** (whole seconds). The app beats
+  after each interval in turn, then repeats the sequence. For example
   `3s, 2s, 10s` beats at +3s, +5s, +15s, +18s, … until you tap **Stop**.
-- Add intervals with the stepper, swipe to delete. The sequence is saved
-  between launches.
+- Add intervals with the stepper, swipe to delete.
 - Drop a **Pause** into the sequence to make the metronome stop and wait. When
   a pause is reached the countdown box shows a **Resume** button; tapping it
   continues to the next item. For example `3s → Pause → 10s → Pause` beats after
@@ -53,5 +62,5 @@ haptics keep firing until the user taps **Stop** or the app is killed.
 
 ## Project layout
 
-- `Watchbeat Watch App/` — Swift sources (`WatchbeatApp`, `ContentView`, `MetronomeController`, `MetronomeSettings`, `BeatIntensity`) and the asset catalog. Added to the target via an Xcode file-system-synchronized group.
+- `Watchbeat Watch App/` — Swift sources (`WatchbeatApp`, `ContentView`, `MetronomeController`, `SequenceStore`, `BeatSequence`, `SequenceItem`, `BeatIntensity`) and the asset catalog. Added to the target via an Xcode file-system-synchronized group.
 - `Config/` — `Info.plist` (declares the `workout-processing` background mode and HealthKit usage strings) and `Watchbeat.entitlements` (HealthKit entitlement).
