@@ -225,11 +225,10 @@ private struct RunningView: View {
     let sequence: BeatSequence
 
     var body: some View {
-        // A ScrollView (not a fixed VStack) so the Stop button is always fully
-        // shown and reachable, even on smaller watches where the content would
-        // otherwise overflow the safe area and clip the button.
+        // The info scrolls if it can't all fit, but the Stop button is pinned in
+        // the bottom safe area so it's always visible without scrolling.
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(spacing: 8) {
                 Text(sequence.items.map(\.label).joined(separator: " → "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -252,7 +251,7 @@ private struct RunningView: View {
                     // time, so it needs no timer here and restarts each time
                     // `nextBeatDate` republishes on a beat.
                     Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
-                        .font(.system(size: 44, weight: .semibold, design: .rounded))
+                        .font(.system(size: 40, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .multilineTextAlignment(.center)
                 }
@@ -269,20 +268,21 @@ private struct RunningView: View {
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
-
-                Button {
-                    metronome.stop()
-                } label: {
-                    Label("Stop", systemImage: "stop.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .tint(.red)
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .padding(.top, 4)
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal)
-            .padding(.vertical, 8)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button {
+                metronome.stop()
+            } label: {
+                Label("Stop", systemImage: "stop.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .tint(.red)
+            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
+            .padding(.horizontal)
         }
     }
 }
@@ -294,8 +294,8 @@ private struct FinishedView: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        // A ScrollView so the OK button is always fully shown and reachable,
-        // even when the content would overflow a smaller watch's safe area.
+        // Info scrolls if needed, but OK is pinned in the bottom safe area so
+        // it's always visible without scrolling.
         ScrollView {
             VStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill")
@@ -314,18 +314,19 @@ private struct FinishedView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
-
-                Button(action: onDismiss) {
-                    Text("OK")
-                        .frame(maxWidth: .infinity)
-                }
-                .tint(.green)
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-                .padding(.top, 4)
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal)
-            .padding(.vertical, 8)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onDismiss) {
+                Text("OK")
+                    .frame(maxWidth: .infinity)
+            }
+            .tint(.green)
+            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
+            .padding(.horizontal)
         }
     }
 }
