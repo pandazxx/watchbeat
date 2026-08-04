@@ -13,8 +13,10 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 ## Saved sequences
 
 - The app opens on a **library of saved sequences**. Each row shows the sequence
-  compactly — interval seconds as numbers, pauses as `P`, joined by `-`. e.g.
-  `3s → Pause → 5s` reads as `3-P-5`. Tap a row to edit it; swipe left to delete.
+  compactly — interval seconds as numbers, pauses as `P`, joined by `-` — with
+  its repeat count (`×N`, or `∞` for forever) on the right. e.g. `3s → Pause →
+  5s` repeated 3× reads as `3-P-5   ×3`. Tap a row to edit it; swipe left to
+  delete.
 - Tap **Add sequence** to build a new one in the setup view. **Start** saves the
   sequence and begins the metronome; **Cancel** discards your edits (a brand-new
   sequence you cancel is never added). Tapping **Stop** while running returns to
