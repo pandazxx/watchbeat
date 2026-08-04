@@ -29,6 +29,11 @@ final class MetronomeController: NSObject, ObservableObject {
     /// "next: …" label.
     @Published private(set) var upcoming: SequenceItem?
 
+    /// How many times the sequence should play through — `0` = forever.
+    @Published private(set) var repeatCount = 0
+    /// How many full passes through the sequence have completed so far.
+    @Published private(set) var completedCycles = 0
+
     private let healthStore = HKHealthStore()
     private var session: HKWorkoutSession?
     private var timer: Timer?
@@ -49,17 +54,20 @@ final class MetronomeController: NSObject, ObservableObject {
     private var beatCount = 0
     private var nextBeat = Date()
 
-    func start(items: [SequenceItem], intensity: BeatIntensity) {
+    func start(items: [SequenceItem], intensity: BeatIntensity, repeatCount: Int = 0) {
         guard !isRunning else { return }
         guard items.contains(where: { $0.seconds != nil }) else { return }
 
         self.items = items
         self.intensity = intensity
+        self.repeatCount = repeatCount
         self.index = 0
         self.beatCount = 0
+        self.completedCycles = 0
 
         let sequence = items.map(\.label).joined(separator: ", ")
-        log.info("Metronome starting — sequence [\(sequence, privacy: .public)], intensity \(intensity.rawValue, privacy: .public)")
+        let repeats = repeatCount == 0 ? "forever" : "×\(repeatCount)"
+        log.info("Metronome starting — sequence [\(sequence, privacy: .public)] \(repeats, privacy: .public), intensity \(intensity.rawValue, privacy: .public)")
 
         let typesToShare: Set = [HKObjectType.workoutType()]
         healthStore.requestAuthorization(toShare: typesToShare, read: []) { [weak self] _, _ in
@@ -88,14 +96,13 @@ final class MetronomeController: NSObject, ObservableObject {
     func resume() {
         guard isRunning, isPaused else { return }
 
-        index = (index + 1) % items.count
         // Real time passed while paused, so restart the drift-free schedule
         // from now rather than the stale absolute fire time.
         nextBeat = Date()
         isPaused = false
 
         log.info("Metronome resumed")
-        arm()
+        advance()
     }
 
     private func beginSession() {
@@ -158,7 +165,24 @@ final class MetronomeController: NSObject, ObservableObject {
         let timestamp = Self.timestampFormatter.string(from: Date())
         log.info("Beat #\(self.beatCount, privacy: .public) at \(timestamp, privacy: .public) (after \(Int(interval), privacy: .public)s)")
 
+        advance()
+    }
+
+    /// Moves to the next item, counting completed cycles and stopping once the
+    /// repeat limit (if any) is reached. Shared by `fireBeat()` and `resume()`.
+    private func advance() {
+        let finishedCycle = index == items.count - 1
         index = (index + 1) % items.count
+
+        if finishedCycle {
+            completedCycles += 1
+            if repeatCount != 0, completedCycles >= repeatCount {
+                log.info("Metronome finished \(self.completedCycles, privacy: .public) cycle(s)")
+                stop()
+                return
+            }
+        }
+
         arm()
     }
 }

@@ -21,7 +21,7 @@ struct ContentView: View {
                         store.save(saved)
                         editing = nil
                         running = saved
-                        metronome.start(items: saved.items, intensity: saved.intensity)
+                        metronome.start(items: saved.items, intensity: saved.intensity, repeatCount: saved.repeatCount)
                     }
                 )
             } else {
@@ -162,6 +162,13 @@ private struct SetupView: View {
                     }
                 }
 
+                Section("Repeat") {
+                    Stepper(value: $draft.repeatCount, in: 0...99) {
+                        Text(draft.repeatCount == 0 ? "Forever" : "×\(draft.repeatCount)")
+                            .monospacedDigit()
+                    }
+                }
+
                 Section {
                     Button {
                         onStart(draft)
@@ -224,6 +231,13 @@ private struct RunningView: View {
                 Text("next: \(upcoming.label)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if metronome.repeatCount != 0 {
+                Text("cycle \(min(metronome.completedCycles + 1, metronome.repeatCount)) / \(metronome.repeatCount)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
 
             Spacer(minLength: 0)

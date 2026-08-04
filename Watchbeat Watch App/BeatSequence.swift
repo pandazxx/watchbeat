@@ -6,6 +6,9 @@ struct BeatSequence: Identifiable, Codable, Hashable {
     var id = UUID()
     var items: [SequenceItem] = []
     var intensity: BeatIntensity = .strong
+    /// How many times the whole sequence plays through. `0` repeats forever;
+    /// `1` runs it exactly once.
+    var repeatCount: Int = 0
 
     /// Smallest allowed interval, in seconds.
     static let minInterval = 1
@@ -48,6 +51,22 @@ struct BeatSequence: Identifiable, Codable, Hashable {
             if item == .pause, result.last == .pause { return }
             result.append(item)
         }
+    }
+}
+
+extension BeatSequence {
+    private enum CodingKeys: String, CodingKey {
+        case id, items, intensity, repeatCount
+    }
+
+    // Custom decoding so sequences saved before repeat count existed still load,
+    // defaulting to "forever". (Encoding stays synthesized via CodingKeys.)
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        items = try container.decode([SequenceItem].self, forKey: .items)
+        intensity = try container.decode(BeatIntensity.self, forKey: .intensity)
+        repeatCount = try container.decodeIfPresent(Int.self, forKey: .repeatCount) ?? 0
     }
 }
 
