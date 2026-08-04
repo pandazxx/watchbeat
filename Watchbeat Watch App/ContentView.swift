@@ -150,13 +150,29 @@ private struct SetupView: View {
                 }
 
                 Section("Repeat") {
-                    Stepper(value: $draft.repeatCount, in: 0...99) {
-                        // A short label so it fits the stepper's large, centered
-                        // value slot on one line — "∞" for repeat-forever.
+                    // A tap-only −/+ row rather than a Stepper: a Stepper binds
+                    // the Digital Crown, which fights the list's crown scrolling.
+                    HStack {
+                        Button {
+                            draft.repeatCount = max(0, draft.repeatCount - 1)
+                        } label: {
+                            Image(systemName: "minus")
+                        }
+                        .buttonStyle(.bordered)
+
                         Text(draft.repeatCount == 0 ? "∞" : "×\(draft.repeatCount)")
+                            .font(.title3)
                             .monospacedDigit()
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
+                            .frame(maxWidth: .infinity)
+
+                        Button {
+                            draft.repeatCount = min(99, draft.repeatCount + 1)
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
 
@@ -247,62 +263,65 @@ private struct RunningView: View {
     let sequence: BeatSequence
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(sequence.items.map(\.label).joined(separator: " → "))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Spacer(minLength: 0)
-
-            // The countdown box: a Resume button while paused, otherwise the
-            // live countdown to the next beat.
-            if metronome.isPaused {
-                Button {
-                    metronome.resume()
-                } label: {
-                    Label("Resume", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .tint(.green)
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-            } else {
-                // SwiftUI ticks this label itself against the absolute fire
-                // time, so it needs no timer here and restarts each time
-                // `nextBeatDate` republishes on a beat.
-                Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .multilineTextAlignment(.center)
-            }
-
-            if let upcoming = metronome.upcoming {
-                Text("next: \(upcoming.label)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if metronome.repeatCount != 0 {
-                Text("cycle \(min(metronome.completedCycles + 1, metronome.repeatCount)) / \(metronome.repeatCount)")
+        // A ScrollView (not a fixed VStack) so the Stop button is always fully
+        // shown and reachable, even on smaller watches where the content would
+        // otherwise overflow the safe area and clip the button.
+        ScrollView {
+            VStack(spacing: 10) {
+                Text(sequence.items.map(\.label).joined(separator: " → "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
+                    .multilineTextAlignment(.center)
 
-            Spacer(minLength: 0)
+                // The countdown box: a Resume button while paused, otherwise the
+                // live countdown to the next beat.
+                if metronome.isPaused {
+                    Button {
+                        metronome.resume()
+                    } label: {
+                        Label("Resume", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .tint(.green)
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    // SwiftUI ticks this label itself against the absolute fire
+                    // time, so it needs no timer here and restarts each time
+                    // `nextBeatDate` republishes on a beat.
+                    Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
+                        .font(.system(size: 44, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .multilineTextAlignment(.center)
+                }
 
-            Button {
-                metronome.stop()
-            } label: {
-                Label("Stop", systemImage: "stop.fill")
-                    .frame(maxWidth: .infinity)
+                if let upcoming = metronome.upcoming {
+                    Text("next: \(upcoming.label)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if metronome.repeatCount != 0 {
+                    Text("cycle \(min(metronome.completedCycles + 1, metronome.repeatCount)) / \(metronome.repeatCount)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+
+                Button {
+                    metronome.stop()
+                } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(.red)
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 4)
             }
-            .tint(.red)
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
         }
-        .padding()
     }
 }
 
@@ -313,37 +332,39 @@ private struct FinishedView: View {
     let onDismiss: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            Spacer(minLength: 0)
+        // A ScrollView so the OK button is always fully shown and reachable,
+        // even when the content would overflow a smaller watch's safe area.
+        ScrollView {
+            VStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(.green)
 
-            Image(systemName: "checkmark.circle.fill")
-                .font(.largeTitle)
-                .foregroundStyle(.green)
+                Text("Finished")
+                    .font(.headline)
 
-            Text("Finished")
-                .font(.headline)
+                Text(sequence.summary)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospaced()
 
-            Text(sequence.summary)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .monospaced()
+                Text("\(cycles) cycle\(cycles == 1 ? "" : "s")")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
 
-            Text("\(cycles) cycle\(cycles == 1 ? "" : "s")")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-
-            Spacer(minLength: 0)
-
-            Button(action: onDismiss) {
-                Text("OK")
-                    .frame(maxWidth: .infinity)
+                Button(action: onDismiss) {
+                    Text("OK")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(.green)
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
+                .padding(.top, 4)
             }
-            .tint(.green)
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
         }
-        .padding()
     }
 }
 
