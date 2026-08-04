@@ -186,6 +186,7 @@ private struct SetupView: View {
 /// Confirm (✓) adds it to the sequence; cancel (✗) discards.
 private struct IntervalPickerView: View {
     @State private var seconds = 3.0
+    @FocusState private var crownFocused: Bool
 
     let onConfirm: (Int) -> Void
     let onCancel: () -> Void
@@ -196,6 +197,7 @@ private struct IntervalPickerView: View {
                 .font(.system(size: 44, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .focusable()
+                .focused($crownFocused)
                 .digitalCrownRotation(
                     $seconds,
                     from: Double(BeatSequence.minInterval),
@@ -223,6 +225,10 @@ private struct IntervalPickerView: View {
             .buttonStyle(.bordered)
         }
         .padding()
+        // Give the crown-bound view focus so the Crown Sequencer attaches to it;
+        // without this watchOS logs "Crown Sequencer was set up without a view
+        // property" and the crown indicator misbehaves.
+        .onAppear { crownFocused = true }
     }
 }
 
