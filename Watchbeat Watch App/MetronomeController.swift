@@ -33,6 +33,9 @@ final class MetronomeController: NSObject, ObservableObject {
     @Published private(set) var repeatCount = 0
     /// How many full passes through the sequence have completed so far.
     @Published private(set) var completedCycles = 0
+    /// `true` when the run ended by reaching its repeat count (rather than the
+    /// user tapping Stop), so the UI can show a "finished" screen.
+    @Published private(set) var didFinish = false
 
     private let healthStore = HKHealthStore()
     private var session: HKWorkoutSession?
@@ -64,6 +67,7 @@ final class MetronomeController: NSObject, ObservableObject {
         self.index = 0
         self.beatCount = 0
         self.completedCycles = 0
+        self.didFinish = false
 
         let sequence = items.map(\.label).joined(separator: ", ")
         let repeats = repeatCount == 0 ? "forever" : "×\(repeatCount)"
@@ -177,13 +181,26 @@ final class MetronomeController: NSObject, ObservableObject {
         if finishedCycle {
             completedCycles += 1
             if repeatCount != 0, completedCycles >= repeatCount {
-                log.info("Metronome finished \(self.completedCycles, privacy: .public) cycle(s)")
-                stop()
+                finish()
                 return
             }
         }
 
         arm()
+    }
+
+    /// Ends a run that reached its repeat count. Unlike `stop()`, this leaves
+    /// `didFinish` set so the UI can show a "finished" screen before returning
+    /// to the list.
+    private func finish() {
+        log.info("Metronome finished \(self.completedCycles, privacy: .public) cycle(s)")
+        didFinish = true
+        stop()
+    }
+
+    /// Clears the finished state once the user dismisses the "finished" screen.
+    func acknowledgeFinish() {
+        didFinish = false
     }
 }
 

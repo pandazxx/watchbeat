@@ -37,7 +37,8 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
   system haptic (`.click` → `.start` → `.notification`). Default is **Strong**.
 - Set a **repeat count** — how many times the sequence plays through. `∞`
   (the default) loops until you tap **Stop**; otherwise it runs that many cycles
-  and then returns to the sequence list. The running screen shows `cycle X / N`.
+  and then shows a **Finished** screen — tap **OK** to return to the sequence
+  list. The running screen shows `cycle X / N`.
 - Beat timing is scheduled against absolute fire times, so it doesn't drift
   over a long session.
 - While running, the screen shows a live **countdown** to the next beat and the

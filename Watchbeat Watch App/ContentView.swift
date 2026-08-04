@@ -12,7 +12,14 @@ struct ContentView: View {
     var body: some View {
         Group {
             if let running {
-                RunningView(metronome: metronome, sequence: running)
+                if metronome.didFinish {
+                    FinishedView(sequence: running, cycles: metronome.completedCycles) {
+                        metronome.acknowledgeFinish()
+                        self.running = nil
+                    }
+                } else {
+                    RunningView(metronome: metronome, sequence: running)
+                }
             } else if let draft = editing {
                 SetupView(
                     draft: draft,
@@ -32,10 +39,11 @@ struct ContentView: View {
                 )
             }
         }
-        // Stop (or a failed workout session) flips isRunning off — return to the
-        // list by clearing the running sequence.
+        // A user Stop (or a failed workout session) flips isRunning off — return
+        // to the list. A natural finish also flips it off but keeps `didFinish`
+        // set, so we stay put and show the finished screen instead.
         .onChange(of: metronome.isRunning) { _, isRunning in
-            if !isRunning { running = nil }
+            if !isRunning, !metronome.didFinish { running = nil }
         }
     }
 }
@@ -291,6 +299,47 @@ private struct RunningView: View {
                     .frame(maxWidth: .infinity)
             }
             .tint(.red)
+            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
+        }
+        .padding()
+    }
+}
+
+/// Shown when a sequence finishes its repeat count. OK returns to the list.
+private struct FinishedView: View {
+    let sequence: BeatSequence
+    let cycles: Int
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Spacer(minLength: 0)
+
+            Image(systemName: "checkmark.circle.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.green)
+
+            Text("Finished")
+                .font(.headline)
+
+            Text(sequence.summary)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .monospaced()
+
+            Text("\(cycles) cycle\(cycles == 1 ? "" : "s")")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+
+            Spacer(minLength: 0)
+
+            Button(action: onDismiss) {
+                Text("OK")
+                    .frame(maxWidth: .infinity)
+            }
+            .tint(.green)
             .controlSize(.large)
             .buttonStyle(.borderedProminent)
         }
