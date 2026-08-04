@@ -143,8 +143,12 @@ private struct SetupView: View {
 
                 Section("Repeat") {
                     Stepper(value: $draft.repeatCount, in: 0...99) {
-                        Text(draft.repeatCount == 0 ? "Forever" : "×\(draft.repeatCount)")
+                        // A short label so it fits the stepper's large, centered
+                        // value slot on one line — "∞" for repeat-forever.
+                        Text(draft.repeatCount == 0 ? "∞" : "×\(draft.repeatCount)")
                             .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                     }
                 }
 
