@@ -74,9 +74,21 @@ private struct SequenceListView: View {
                         Button {
                             onSelect(sequence)
                         } label: {
-                            Text(sequence.summary)
-                                .font(.title3)
-                                .monospaced()
+                            HStack {
+                                Text(sequence.summary)
+                                    .font(.title3)
+                                    .monospaced()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.5)
+
+                                Spacer(minLength: 8)
+
+                                // How many times this sequence repeats.
+                                Text(sequence.repeatCount == 0 ? "∞" : "×\(sequence.repeatCount)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
                         }
                     }
                     .onDelete { store.delete(at: $0) }
