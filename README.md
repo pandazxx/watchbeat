@@ -34,7 +34,7 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 - Pick a **beat intensity** — Light / Medium / Strong. watchOS has no
   continuous strength control, so each level maps to a progressively stronger
   system haptic (`.click` → `.start` → `.notification`). Default is **Strong**.
-- Set a **repeat count** — how many times the sequence plays through. `Forever`
+- Set a **repeat count** — how many times the sequence plays through. `∞`
   (the default) loops until you tap **Stop**; otherwise it runs that many cycles
   and then returns to the sequence list. The running screen shows `cycle X / N`.
 - Beat timing is scheduled against absolute fire times, so it doesn't drift
