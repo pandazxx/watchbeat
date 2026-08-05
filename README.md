@@ -27,7 +27,8 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 - A sequence is an ordered list of **intervals** (whole seconds). The app beats
   after each interval in turn, then repeats the sequence. For example
   `3s, 2s, 10s` beats at +3s, +5s, +15s, +18s, … until you tap **Stop**.
-- Add intervals with the stepper, swipe to delete.
+- Tap **Add interval** to open a picker, dial the seconds with the Digital
+  Crown, and confirm with ✓ (or ✗ to discard). Swipe left to delete an item.
 - Drop a **Pause** into the sequence to make the metronome stop and wait. When
   a pause is reached the countdown box shows a **Resume** button; tapping it
   continues to the next item. For example `3s → Pause → 10s → Pause` beats after

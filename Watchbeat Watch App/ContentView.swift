@@ -103,7 +103,7 @@ private struct SequenceListView: View {
 /// draft: Cancel discards it, Start persists it and begins the metronome.
 private struct SetupView: View {
     @State private var draft: BeatSequence
-    @State private var newInterval = 3
+    @State private var pickingInterval = false
 
     let onCancel: () -> Void
     let onStart: (BeatSequence) -> Void
@@ -137,32 +137,11 @@ private struct SetupView: View {
                     .onDelete { draft.removeItems(at: $0) }
                 }
 
-                Section("Add interval") {
-                    HStack {
-                        Button {
-                            newInterval = max(BeatSequence.minInterval, newInterval - 1)
-                        } label: {
-                            Image(systemName: "minus")
-                        }
-                        .buttonStyle(.bordered)
-
-                        Text("\(newInterval)s")
-                            .font(.title3)
-                            .monospacedDigit()
-                            .frame(maxWidth: .infinity)
-
-                        Button {
-                            newInterval = min(BeatSequence.maxInterval, newInterval + 1)
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .buttonStyle(.bordered)
-                    }
-
+                Section("Add") {
                     Button {
-                        draft.addInterval(newInterval)
+                        pickingInterval = true
                     } label: {
-                        Label("Add", systemImage: "plus.circle.fill")
+                        Label("Add interval", systemImage: "plus.circle.fill")
                             .frame(maxWidth: .infinity)
                     }
 
@@ -226,7 +205,63 @@ private struct SetupView: View {
                 }
             }
             .navigationTitle("Sequence")
+            .sheet(isPresented: $pickingInterval) {
+                IntervalPickerView(
+                    onConfirm: { seconds in
+                        draft.addInterval(seconds)
+                        pickingInterval = false
+                    },
+                    onCancel: { pickingInterval = false }
+                )
+            }
         }
+    }
+}
+
+/// A second-level picker for choosing an interval with the Digital Crown.
+/// Confirm (✓) adds it to the sequence; cancel (✗) discards.
+private struct IntervalPickerView: View {
+    @State private var seconds = 3.0
+
+    let onConfirm: (Int) -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            // `.focusable()` immediately before `.digitalCrownRotation()` so the
+            // Digital Crown drives the value. (Forcing focus via @FocusState made
+            // the crown stop responding, so keep the plain, reliable pattern.)
+            Text("\(Int(seconds))s")
+                .font(.system(size: 44, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .focusable()
+                .digitalCrownRotation(
+                    $seconds,
+                    from: Double(BeatSequence.minInterval),
+                    through: Double(BeatSequence.maxInterval),
+                    by: 1,
+                    sensitivity: .medium,
+                    isContinuous: false
+                )
+
+            HStack(spacing: 16) {
+                Button(role: .cancel, action: onCancel) {
+                    Image(systemName: "xmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(.red)
+
+                Button {
+                    onConfirm(Int(seconds))
+                } label: {
+                    Image(systemName: "checkmark")
+                        .frame(maxWidth: .infinity)
+                }
+                .tint(.green)
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding()
     }
 }
 
