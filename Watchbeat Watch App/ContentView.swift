@@ -12,7 +12,14 @@ struct ContentView: View {
     var body: some View {
         Group {
             if let running {
-                RunningView(metronome: metronome, sequence: running)
+                if metronome.didFinish {
+                    FinishedView(sequence: running, cycles: metronome.completedCycles) {
+                        metronome.acknowledgeFinish()
+                        self.running = nil
+                    }
+                } else {
+                    RunningView(metronome: metronome, sequence: running)
+                }
             } else if let draft = editing {
                 SetupView(
                     draft: draft,
@@ -21,7 +28,7 @@ struct ContentView: View {
                         store.save(saved)
                         editing = nil
                         running = saved
-                        metronome.start(items: saved.items, intensity: saved.intensity)
+                        metronome.start(items: saved.items, intensity: saved.intensity, repeatCount: saved.repeatCount)
                     }
                 )
             } else {
@@ -32,10 +39,11 @@ struct ContentView: View {
                 )
             }
         }
-        // Stop (or a failed workout session) flips isRunning off — return to the
-        // list by clearing the running sequence.
+        // A user Stop (or a failed workout session) flips isRunning off — return
+        // to the list. A natural finish also flips it off but keeps `didFinish`
+        // set, so we stay put and show the finished screen instead.
         .onChange(of: metronome.isRunning) { _, isRunning in
-            if !isRunning { running = nil }
+            if !isRunning, !metronome.didFinish { running = nil }
         }
     }
 }
@@ -66,9 +74,21 @@ private struct SequenceListView: View {
                         Button {
                             onSelect(sequence)
                         } label: {
-                            Text(sequence.summary)
-                                .font(.title3)
-                                .monospaced()
+                            HStack {
+                                Text(sequence.summary)
+                                    .font(.title3)
+                                    .monospaced()
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.5)
+
+                                Spacer(minLength: 8)
+
+                                // How many times this sequence repeats.
+                                Text(sequence.repeatCount == 0 ? "∞" : "×\(sequence.repeatCount)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
                         }
                     }
                     .onDelete { store.delete(at: $0) }
@@ -162,6 +182,33 @@ private struct SetupView: View {
                     }
                 }
 
+                Section("Repeat") {
+                    // A tap-only −/+ row rather than a Stepper: a Stepper binds
+                    // the Digital Crown, which fights the list's crown scrolling.
+                    HStack {
+                        Button {
+                            draft.repeatCount = max(0, draft.repeatCount - 1)
+                        } label: {
+                            Image(systemName: "minus")
+                        }
+                        .buttonStyle(.bordered)
+
+                        Text(draft.repeatCount == 0 ? "∞" : "×\(draft.repeatCount)")
+                            .font(.title3)
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .frame(maxWidth: .infinity)
+
+                        Button {
+                            draft.repeatCount = min(99, draft.repeatCount + 1)
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
                 Section {
                     Button {
                         onStart(draft)
@@ -190,44 +237,54 @@ private struct RunningView: View {
     let sequence: BeatSequence
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(sequence.items.map(\.label).joined(separator: " → "))
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Spacer(minLength: 0)
-
-            // The countdown box: a Resume button while paused, otherwise the
-            // live countdown to the next beat.
-            if metronome.isPaused {
-                Button {
-                    metronome.resume()
-                } label: {
-                    Label("Resume", systemImage: "play.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .tint(.green)
-                .controlSize(.large)
-                .buttonStyle(.borderedProminent)
-            } else {
-                // SwiftUI ticks this label itself against the absolute fire
-                // time, so it needs no timer here and restarts each time
-                // `nextBeatDate` republishes on a beat.
-                Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .multilineTextAlignment(.center)
-            }
-
-            if let upcoming = metronome.upcoming {
-                Text("next: \(upcoming.label)")
-                    .font(.caption)
+        // The info scrolls if it can't all fit, but the Stop button is pinned in
+        // the bottom safe area so it's always visible without scrolling.
+        ScrollView {
+            VStack(spacing: 8) {
+                Text(sequence.items.map(\.label).joined(separator: " → "))
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+
+                // The countdown box: a Resume button while paused, otherwise the
+                // live countdown to the next beat.
+                if metronome.isPaused {
+                    Button {
+                        metronome.resume()
+                    } label: {
+                        Label("Resume", systemImage: "play.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .tint(.green)
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    // SwiftUI ticks this label itself against the absolute fire
+                    // time, so it needs no timer here and restarts each time
+                    // `nextBeatDate` republishes on a beat.
+                    Text(timerInterval: Date.now...max(Date.now, metronome.nextBeatDate), countsDown: true)
+                        .font(.system(size: 40, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .multilineTextAlignment(.center)
+                }
+
+                if let upcoming = metronome.upcoming {
+                    Text("next: \(upcoming.label)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                if metronome.repeatCount != 0 {
+                    Text("cycle \(min(metronome.completedCycles + 1, metronome.repeatCount)) / \(metronome.repeatCount)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
             }
-
-            Spacer(minLength: 0)
-
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal)
+        }
+        .safeAreaInset(edge: .bottom) {
             Button {
                 metronome.stop()
             } label: {
@@ -237,8 +294,52 @@ private struct RunningView: View {
             .tint(.red)
             .controlSize(.large)
             .buttonStyle(.borderedProminent)
+            .padding(.horizontal)
         }
-        .padding()
+    }
+}
+
+/// Shown when a sequence finishes its repeat count. OK returns to the list.
+private struct FinishedView: View {
+    let sequence: BeatSequence
+    let cycles: Int
+    let onDismiss: () -> Void
+
+    var body: some View {
+        // Info scrolls if needed, but OK is pinned in the bottom safe area so
+        // it's always visible without scrolling.
+        ScrollView {
+            VStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(.green)
+
+                Text("Finished")
+                    .font(.headline)
+
+                Text(sequence.summary)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospaced()
+
+                Text("\(cycles) cycle\(cycles == 1 ? "" : "s")")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button(action: onDismiss) {
+                Text("OK")
+                    .frame(maxWidth: .infinity)
+            }
+            .tint(.green)
+            .controlSize(.large)
+            .buttonStyle(.borderedProminent)
+            .padding(.horizontal)
+        }
     }
 }
 

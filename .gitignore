@@ -11,3 +11,6 @@ Config/Local.xcconfig
 
 # macOS
 .DS_Store
+
+# Pasted image attachments
+pasted-image-*.png
