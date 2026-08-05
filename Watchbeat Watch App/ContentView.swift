@@ -28,7 +28,7 @@ struct ContentView: View {
                         store.save(saved)
                         editing = nil
                         running = saved
-                        metronome.start(items: saved.items, intensity: saved.intensity, repeatCount: saved.repeatCount)
+                        metronome.start(items: saved.items, intensity: saved.intensity, repeatCount: saved.repeatCount, feedbackStyle: saved.feedbackStyle)
                     }
                 )
             } else {
@@ -157,6 +157,14 @@ private struct SetupView: View {
                     Picker("Intensity", selection: $draft.intensity) {
                         ForEach(BeatIntensity.allCases) { level in
                             Text(level.rawValue).tag(level)
+                        }
+                    }
+                }
+
+                Section("Feedback") {
+                    Picker("Feedback", selection: $draft.feedbackStyle) {
+                        ForEach(FeedbackStyle.allCases) { style in
+                            Text(style.rawValue).tag(style)
                         }
                     }
                 }

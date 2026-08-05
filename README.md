@@ -37,6 +37,12 @@ This is an Apple Watch silent metronome that only emits haptic feedback.
 - Pick a **beat intensity** — Light / Medium / Strong. watchOS has no
   continuous strength control, so each level maps to a progressively stronger
   system haptic (`.click` → `.start` → `.notification`). Default is **Strong**.
+- Pick a **feedback style** to stand out from ordinary notifications:
+  - **Simple** (default) — one haptic per beat at the chosen intensity.
+  - **Tide** — the per-beat haptic ramps up then eases across the cycle, with a
+    double strong pulse at the cycle end.
+  - **Progress** — a light tick every second through each interval, a double
+    strong pulse at the cycle end, and a triple strong pulse on pause.
 - Set a **repeat count** — how many times the sequence plays through. `∞`
   (the default) loops until you tap **Stop**; otherwise it runs that many cycles
   and then shows a **Finished** screen — tap **OK** to return to the sequence
@@ -69,5 +75,5 @@ haptics keep firing until the user taps **Stop** or the app is killed.
 
 ## Project layout
 
-- `Watchbeat Watch App/` — Swift sources (`WatchbeatApp`, `ContentView`, `MetronomeController`, `SequenceStore`, `BeatSequence`, `SequenceItem`, `BeatIntensity`) and the asset catalog. Added to the target via an Xcode file-system-synchronized group.
+- `Watchbeat Watch App/` — Swift sources (`WatchbeatApp`, `ContentView`, `MetronomeController`, `SequenceStore`, `BeatSequence`, `SequenceItem`, `BeatIntensity`, `FeedbackStyle`) and the asset catalog. Added to the target via an Xcode file-system-synchronized group.
 - `Config/` — `Info.plist` (declares the `workout-processing` background mode and HealthKit usage strings) and `Watchbeat.entitlements` (HealthKit entitlement).
