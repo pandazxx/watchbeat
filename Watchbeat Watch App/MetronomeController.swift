@@ -40,6 +40,8 @@ final class MetronomeController: NSObject, ObservableObject {
     private let healthStore = HKHealthStore()
     private var session: HKWorkoutSession?
     private var timer: Timer?
+    /// Per-second sub-ticks scheduled within the current interval (Progress).
+    private var tickTimers: [Timer] = []
 
     private let device = WKInterfaceDevice.current()
 
@@ -53,25 +55,36 @@ final class MetronomeController: NSObject, ObservableObject {
     // Active beat schedule.
     private var items: [SequenceItem] = []
     private var intensity: BeatIntensity = .strong
+    private var feedbackStyle: FeedbackStyle = .simple
     private var index = 0
     private var beatCount = 0
     private var nextBeat = Date()
+    /// Number of beats (excluding pauses) in one pass of the sequence.
+    private var beatsInCycle = 0
+    /// Ordinal of the current beat within the cycle, reset each cycle. Drives the
+    /// Tide intensity curve.
+    private var beatInCycle = 0
 
-    func start(items: [SequenceItem], intensity: BeatIntensity, repeatCount: Int = 0) {
+    func start(items: [SequenceItem], intensity: BeatIntensity, repeatCount: Int = 0, feedbackStyle: FeedbackStyle = .simple) {
         guard !isRunning else { return }
         guard items.contains(where: { $0.seconds != nil }) else { return }
 
         self.items = items
         self.intensity = intensity
         self.repeatCount = repeatCount
+        self.feedbackStyle = feedbackStyle
         self.index = 0
         self.beatCount = 0
         self.completedCycles = 0
         self.didFinish = false
+        self.beatsInCycle = items.filter { $0.seconds != nil }.count
+        self.beatInCycle = 0
+
+        cancelTicks()
 
         let sequence = items.map(\.label).joined(separator: ", ")
         let repeats = repeatCount == 0 ? "forever" : "×\(repeatCount)"
-        log.info("Metronome starting — sequence [\(sequence, privacy: .public)] \(repeats, privacy: .public), intensity \(intensity.rawValue, privacy: .public)")
+        log.info("Metronome starting — sequence [\(sequence, privacy: .public)] \(repeats, privacy: .public), intensity \(intensity.rawValue, privacy: .public), feedback \(feedbackStyle.rawValue, privacy: .public)")
 
         let typesToShare: Set = [HKObjectType.workoutType()]
         healthStore.requestAuthorization(toShare: typesToShare, read: []) { [weak self] _, _ in
@@ -86,6 +99,10 @@ final class MetronomeController: NSObject, ObservableObject {
 
         timer?.invalidate()
         timer = nil
+        cancelTicks()
+        // Any in-flight pulse burst (a few taps ~0.2s apart) is fire-and-forget
+        // and simply finishes — e.g. the cycle-end pulse on the final cycle,
+        // which stops right after.
 
         session?.end()
         session = nil
@@ -94,6 +111,25 @@ final class MetronomeController: NSObject, ObservableObject {
         isPaused = false
 
         log.info("Metronome stopped after \(self.beatCount, privacy: .public) beat(s)")
+    }
+
+    private func cancelTicks() {
+        tickTimers.forEach { $0.invalidate() }
+        tickTimers.removeAll()
+    }
+
+    /// Plays `times` taps of `type`, the first now and the rest spaced ~0.2s
+    /// apart so watchOS registers them as distinct pulses. Follow-up taps are
+    /// fire-and-forget (a burst lasts under a second).
+    private func playPulses(_ type: WKHapticType, times: Int, spacing: TimeInterval = 0.2) {
+        guard times > 0 else { return }
+        device.play(type)
+        for i in 1..<max(1, times) {
+            let pulse = Timer(timeInterval: spacing * Double(i), repeats: false) { [weak self] _ in
+                self?.device.play(type)
+            }
+            RunLoop.main.add(pulse, forMode: .common)
+        }
     }
 
     /// Continue past the pause the sequence is currently stopped at.
@@ -136,8 +172,13 @@ final class MetronomeController: NSObject, ObservableObject {
         case .pause:
             timer?.invalidate()
             timer = nil
+            cancelTicks()
             isPaused = true
             currentInterval = 0
+            // Progress: three strong pulses announce the pause.
+            if feedbackStyle == .progress {
+                playPulses(.notification, times: 3)
+            }
             log.info("Metronome paused — waiting for resume")
 
         case .beat(let seconds):
@@ -159,17 +200,63 @@ final class MetronomeController: NSObject, ObservableObject {
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+
+        scheduleTicks(interval: interval, beatAt: nextBeat)
+    }
+
+    /// Progress: a light tick at each whole second within the interval (all but
+    /// the final second, which is the beat itself).
+    private func scheduleTicks(interval: TimeInterval, beatAt: Date) {
+        cancelTicks()
+        guard feedbackStyle == .progress else { return }
+
+        let whole = Int(interval)
+        guard whole > 1 else { return }
+
+        let intervalStart = beatAt.addingTimeInterval(-interval)
+        for second in 1..<whole {
+            let tick = Timer(fire: intervalStart.addingTimeInterval(TimeInterval(second)), interval: 0, repeats: false) { [weak self] _ in
+                self?.device.play(.click)
+            }
+            RunLoop.main.add(tick, forMode: .common)
+            tickTimers.append(tick)
+        }
     }
 
     private func fireBeat() {
-        device.play(intensity.hapticType)
+        cancelTicks()
+
+        // The beat that completes a cycle is announced by the cycle-end pulses
+        // (see advance), so don't also play its own tap under a pattern style.
+        let endsCycle = index == items.count - 1
+        if !(endsCycle && feedbackStyle != .simple) {
+            switch feedbackStyle {
+            case .simple, .progress:
+                device.play(intensity.hapticType)
+            case .tide:
+                device.play(tideHaptic(for: beatInCycle, of: beatsInCycle))
+            }
+        }
 
         beatCount += 1
+        beatInCycle += 1
         let interval = currentInterval
         let timestamp = Self.timestampFormatter.string(from: Date())
         log.info("Beat #\(self.beatCount, privacy: .public) at \(timestamp, privacy: .public) (after \(Int(interval), privacy: .public)s)")
 
         advance()
+    }
+
+    /// Tide curve: soft at the cycle's edges, strongest in the middle.
+    private func tideHaptic(for beat: Int, of total: Int) -> WKHapticType {
+        guard total > 1 else { return .notification }
+        let position = Double(beat) / Double(total - 1)   // 0…1 across the cycle
+        let strength = sin(position * .pi)                 // 0 at ends, 1 mid
+        switch strength {
+        case ..<0.34: return .click
+        case ..<0.67: return .start
+        default: return .notification
+        }
     }
 
     /// Moves to the next item, counting completed cycles and stopping once the
@@ -180,6 +267,11 @@ final class MetronomeController: NSObject, ObservableObject {
 
         if finishedCycle {
             completedCycles += 1
+            beatInCycle = 0
+            // Tide / Progress: a double strong pulse marks the cycle end.
+            if feedbackStyle != .simple {
+                playPulses(.notification, times: 2)
+            }
             if repeatCount != 0, completedCycles >= repeatCount {
                 finish()
                 return

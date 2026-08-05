@@ -9,6 +9,8 @@ struct BeatSequence: Identifiable, Codable, Hashable {
     /// How many times the whole sequence plays through. `0` repeats forever;
     /// `1` runs it exactly once.
     var repeatCount: Int = 0
+    /// How the haptics are patterned while this sequence runs.
+    var feedbackStyle: FeedbackStyle = .simple
 
     /// Smallest allowed interval, in seconds.
     static let minInterval = 1
@@ -56,17 +58,19 @@ struct BeatSequence: Identifiable, Codable, Hashable {
 
 extension BeatSequence {
     private enum CodingKeys: String, CodingKey {
-        case id, items, intensity, repeatCount
+        case id, items, intensity, repeatCount, feedbackStyle
     }
 
-    // Custom decoding so sequences saved before repeat count existed still load,
-    // defaulting to "forever". (Encoding stays synthesized via CodingKeys.)
+    // Custom decoding so sequences saved before repeatCount / feedbackStyle
+    // existed still load, defaulting the new fields. (Encoding stays synthesized
+    // via CodingKeys.)
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(UUID.self, forKey: .id)
         items = try container.decode([SequenceItem].self, forKey: .items)
         intensity = try container.decode(BeatIntensity.self, forKey: .intensity)
         repeatCount = try container.decodeIfPresent(Int.self, forKey: .repeatCount) ?? 0
+        feedbackStyle = try container.decodeIfPresent(FeedbackStyle.self, forKey: .feedbackStyle) ?? .simple
     }
 }
 
